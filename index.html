@@ -3166,6 +3166,7 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
     ];
     var menu = h('div', { class: 'menu' });
     items.forEach(function (it) {
+      if (it[0] === 'add' && !isOwner()) return;
       var kids = [h('span', { class: 'ico', html: ic(it[2]) }), h('span', { text: it[1] })];
       if (it[0] === 'wrong' && count(S.wrong)) kids.push(h('span', { class: 'badge num', text: bn(count(S.wrong)) }));
       if (it[0] === 'favorite' && count(S.fav)) kids.push(h('span', { class: 'badge num', text: bn(count(S.fav)) }));
@@ -3183,7 +3184,8 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
     return shell('', null, [
       h('div', { class: 'hero' }, [h('div', { class: 'ar', lang: 'ar', dir: 'rtl', text: 'عِلْمِي' }), h('div', { class: 'latin', text: 'ILMI' }), h('div', { class: 'ayah', lang: 'ar', dir: 'rtl', text: 'رَبِّ زِدْنِي عِلْمًا' }), h('div', { class: 'ayahbn', text: 'হে আমার রব, আমার জ্ঞান বৃদ্ধি করুন (সূরা ত্বা-হা ১১৪)' }), h('div', { class: 'tag', text: 'শিক্ষক নিবন্ধন প্রস্তুতি' }), h('div', { class: 'sub', text: 'পড়ুন, পরীক্ষা দিন, নিজেকে যাচাই করুন' })]),
       banner, menu, stats, setting,
-      h('div', { class: 'foot', text: 'Owner: Muhammad Shahidul Islam Shahed' })
+      h('div', { class: 'foot', text: 'Owner: Muhammad Shahidul Islam Shahed' + (isOwner() ? ' · মালিক হিসেবে ঢুকেছেন' : '') }),
+      h('button', { class: 'btn', type: 'button', text: 'লগআউট', style: 'margin-top:10px', onclick: function () { AUTH = ''; lsSet('ilmi_auth', ''); route(); } })
     ]);
   }
 
@@ -3750,10 +3752,41 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
     return shell('ফলাফল', Q.ex.practice ? 'archive' : 'exams', nodes);
   }
 
+
+  /* ---------- password gate (client-side) ---------- */
+  var PW_STU = '3116d55f190a464e82345dfc3d1f8a3ef4ac6acdde2b5a6b7ebade108eb22f7a', PW_OWN = '04577e2d5a286c7fdf514bf5c802c8d4569a23983dd51d71d8702d99a8f3a1d2';
+  var AUTH = lsGet('ilmi_auth', '');
+  function isOwner() { return AUTH === PW_OWN; }
+  function sha(t, cb) {
+    try { crypto.subtle.digest('SHA-256', new TextEncoder().encode('ilmi|' + t)).then(function (b) {
+      cb([].map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''));
+    }, function () { cb(''); }); } catch (e) { cb(''); }
+  }
+  function gateScreen() {
+    var inp = h('input', { type: 'password', placeholder: 'পাসওয়ার্ড', autocomplete: 'off', style: 'width:100%;padding:12px;font-size:16px;border:1px solid #bbb;border-radius:10px;box-sizing:border-box;margin:10px 0;text-align:center' });
+    var msg = h('div', { style: 'color:#c0392b;min-height:20px;font-size:14px' });
+    function go() {
+      sha(inp.value.trim(), function (x) {
+        if (x && (x === PW_STU || x === PW_OWN)) { AUTH = x; lsSet('ilmi_auth', x); route(); }
+        else { msg.textContent = 'পাসওয়ার্ড ঠিক নয়। আবার চেষ্টা করুন।'; }
+      });
+    }
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+    return h('div', { style: 'max-width:340px;margin:70px auto;padding:0 20px;text-align:center' }, [
+      h('div', { style: 'font-size:34px;margin-bottom:4px', text: 'عِلْمِي' }),
+      h('div', { style: 'font-weight:700;font-size:20px', text: 'ILMI' }),
+      h('div', { style: 'color:#666;margin:6px 0 14px;font-size:14px', text: 'ঢুকতে পাসওয়ার্ড দিন' }),
+      inp, msg,
+      h('button', { class: 'btn', type: 'button', text: 'প্রবেশ করুন', onclick: go })
+    ]);
+  }
+
   /* ---------- router ---------- */
   var SCREENS = { home: sHome, exams: sExams, subject: sSubject, archive: sArchive, english: sEnglish, grammar: sGrammar, view: sView, routine: sRoutine, results: sResults, favorite: sFavorite, syllabus: sSyllabus, merit: sMerit, wrong: sWrong, add: sAdd, guide: sGuide, quiz: sQuiz, result: sResult };
   function route() {
     var name = (location.hash || '').replace('#', '') || 'home';
+    if (!AUTH || (AUTH !== PW_STU && AUTH !== PW_OWN)) { var ap = $('app'); ap.innerHTML = ''; ap.appendChild(gateScreen()); return; }
+    if (name === 'add' && !isOwner()) name = 'home';
     if (name !== 'quiz') stopTimer();
     if (name === 'quiz' && (!Q || Q.final)) name = 'home';
     if (name === 'result' && (!Q || !Q.final)) name = 'home';
