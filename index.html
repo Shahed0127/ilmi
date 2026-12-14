@@ -4151,7 +4151,7 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
 
 
   /* ---------- password gate (client-side) ---------- */
-  var PW_STU = '3116d55f190a464e82345dfc3d1f8a3ef4ac6acdde2b5a6b7ebade108eb22f7a', PW_OWN = '04577e2d5a286c7fdf514bf5c802c8d4569a23983dd51d71d8702d99a8f3a1d2';
+  var PW_STU = '3116d55f190a464e82345dfc3d1f8a3ef4ac6acdde2b5a6b7ebade108eb22f7a', PW_OWN = '42f00a6be3535c4868f8bcfda110f659c8f6e8a8b4e8794801b2b1c4c30619bc';
   var AUTH = ''; try { lsSet('ilmi_auth', ''); } catch (e) {} /* প্রতিবার পাসওয়ার্ড লাগবে */
   var ACCESS = []; /* ব্যক্তিগত এক্সেস: { n: 'নাম', h: 'হ্যাশ' } */
   function allowed(x) { return !!x && (x === PW_STU || x === PW_OWN || ACCESS.some(function (a) { return a.h === x; })); }
