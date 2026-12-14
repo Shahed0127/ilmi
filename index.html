@@ -3684,7 +3684,7 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
   function pdfRow(f, label, back) {
     return h('div', { style: 'margin-top:8px' }, [label ? h('div', { text: label }) : '',
       h('div', { class: 'btns', style: 'margin-top:4px' }, [
-        h('button', { class: 'btn primary', type: 'button', text: 'অ্যাপে পড়ুন', onclick: function () { openPdf(f, back); } }),
+        h('button', { class: 'btn primary', type: 'button', text: 'খুলুন', onclick: function () { openPdf(f, back); } }),
         h('a', { class: 'btn', href: f, download: f, text: 'ডাউনলোড', style: 'text-decoration:none;text-align:center' })])]);
   }
   function sPdfView() {
@@ -3717,7 +3717,7 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
     return shell('পিডিএফ', pdfBack, [info, box, h('a', { class: 'btn', href: f, download: f, text: 'ডাউনলোড', style: 'text-decoration:none;text-align:center;margin-top:8px' })]);
   }
   function sPdfs() {
-    var nodes = [h('p', { class: 'muted', text: 'বিষয় অনুযায়ী পিডিএফ। অ্যাপে পড়ুন চাপলে অ্যাপের ভেতরেই খুলবে, বারবার ডাউনলোড চাইবে না।' })];
+    var nodes = [h('p', { class: 'muted', text: 'বিষয় অনুযায়ী পিডিএফ। খুলুন চাপলে অ্যাপের ভেতরেই খুলবে। ডাউনলোড চাপলে ফোনে সেভ হবে। (সংস্করণ: ১৪/১২ নতুন)' })];
     var names = { gki: 'সাধারণ জ্ঞান', bn: 'বাংলা', en: 'ইংরেজি', math: 'গণিত', all: 'সব বিষয় (মিশ্র)' };
     ['gki', 'bn', 'en', 'math', 'all'].forEach(function (k) {
       var l = PDFS.filter(function (p) { return p[0] === k; }); if (!l.length) return;
