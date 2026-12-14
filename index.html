@@ -3656,7 +3656,7 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
     nodes.push(h('div', { class: 'card' }, pk));
     var pf = (c.pdf || []);
     var pc = [h('div', { class: 'ctitle', text: 'পিডিএফ' })];
-    if (pf.length) pf.forEach(function (f) { pc.push(h('a', { class: 'btn', href: f, target: '_blank', rel: 'noopener', text: f, style: 'display:block;margin-top:6px;text-align:center;text-decoration:none' })); });
+    if (pf.length) pf.forEach(function (f) { pc.push(pdfRow(f, f, 'chap')); });
     else pc.push(h('div', { class: 'muted', text: 'এই অধ্যায়ের আলাদা পিডিএফ এখনো নেই।' }));
     nodes.push(h('div', { class: 'card' }, pc));
     return shell(c.t, 'subj', nodes);
@@ -3669,13 +3669,60 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
     py.forEach(function (p, i) { nodes.push(h('div', { class: 'srow' }, [h('b', { text: 'সূত্র' }), h('span', { text: p.src })])); nodes.push(qCard(pyqQ(p), i + 1)); });
     return shell('প্রশ্ন ব্যাংক', 'chap', nodes);
   }
+  var curPdf = '', pdfBack = 'pdfs', PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  function loadPdfJs(cb, fail) {
+    if (window.pdfjsLib) return cb();
+    var sc = document.createElement('script'); sc.src = PDFJS + 'pdf.min.js';
+    sc.onload = function () {
+      fetch(PDFJS + 'pdf.worker.min.js').then(function (r) { return r.text(); }).then(function (t) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([t], { type: 'text/javascript' })); cb();
+      }).catch(fail);
+    };
+    sc.onerror = fail; document.head.appendChild(sc);
+  }
+  function openPdf(f, back) { curPdf = f; pdfBack = back; location.hash = 'pdfview'; }
+  function pdfRow(f, label, back) {
+    return h('div', { style: 'margin-top:8px' }, [label ? h('div', { text: label }) : '',
+      h('div', { class: 'btns', style: 'margin-top:4px' }, [
+        h('button', { class: 'btn primary', type: 'button', text: 'অ্যাপে পড়ুন', onclick: function () { openPdf(f, back); } }),
+        h('a', { class: 'btn', href: f, download: f, text: 'ডাউনলোড', style: 'text-decoration:none;text-align:center' })])]);
+  }
+  function sPdfView() {
+    if (!curPdf) return sPdfs();
+    var box = h('div', { style: 'display:flex;flex-direction:column;gap:8px' });
+    var info = h('div', { class: 'muted', text: 'লোড হচ্ছে… (ইন্টারনেট লাগবে)' });
+    var f = curPdf;
+    function fallback() {
+      info.textContent = 'অ্যাপে খোলা গেল না। নিচের বোতাম চাপুন।';
+      box.appendChild(h('a', { class: 'btn primary', href: f, text: 'ব্রাউজারে খুলুন', style: 'text-decoration:none;text-align:center' }));
+    }
+    loadPdfJs(function () {
+      fetch(f).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (buf) {
+        return window.pdfjsLib.getDocument({ data: buf }).promise;
+      }).then(function (doc) {
+        info.textContent = 'মোট ' + bn(doc.numPages) + ' পৃষ্ঠা। স্ক্রল করে পড়ুন, দুই আঙুলে জুম করুন।';
+        var W = Math.min(window.innerWidth - 24, 900), dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var io = ('IntersectionObserver' in window) ? new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); e.target.__r(); } }); }, { rootMargin: '600px' }) : null;
+        function mk(n) {
+          doc.getPage(n).then(function (pg) {
+            var v0 = pg.getViewport({ scale: 1 }), sc = W / v0.width, v = pg.getViewport({ scale: sc * dpr });
+            var cv = h('canvas', { style: 'width:' + W + 'px;height:' + (v.height / dpr) + 'px;background:#fff;border-radius:6px' });
+            cv.width = v.width; cv.height = v.height; cv.__r = function () { pg.render({ canvasContext: cv.getContext('2d'), viewport: v }); };
+            box.appendChild(cv); if (io) io.observe(cv); else cv.__r();
+          });
+        }
+        (function seq(n) { if (n > doc.numPages) return; mk(n); setTimeout(function () { seq(n + 1); }, 0); })(1);
+      }).catch(fallback);
+    }, fallback);
+    return shell('পিডিএফ', pdfBack, [info, box, h('a', { class: 'btn', href: f, download: f, text: 'ডাউনলোড', style: 'text-decoration:none;text-align:center;margin-top:8px' })]);
+  }
   function sPdfs() {
-    var nodes = [h('p', { class: 'muted', text: 'বিষয় অনুযায়ী পিডিএফ। ফাইলটি index.html-এর পাশে একই জায়গায় আপলোড থাকলে খুলবে।' })];
+    var nodes = [h('p', { class: 'muted', text: 'বিষয় অনুযায়ী পিডিএফ। অ্যাপে পড়ুন চাপলে অ্যাপের ভেতরেই খুলবে, বারবার ডাউনলোড চাইবে না।' })];
     var names = { gki: 'সাধারণ জ্ঞান', bn: 'বাংলা', en: 'ইংরেজি', math: 'গণিত', all: 'সব বিষয় (মিশ্র)' };
     ['gki', 'bn', 'en', 'math', 'all'].forEach(function (k) {
       var l = PDFS.filter(function (p) { return p[0] === k; }); if (!l.length) return;
       var kids = [h('div', { class: 'ctitle', text: names[k] })];
-      l.forEach(function (p) { kids.push(h('div', { style: 'margin-top:8px' }, [h('div', { text: p[1] }), h('a', { class: 'btn', href: p[2], target: '_blank', rel: 'noopener', text: 'খুলুন / ডাউনলোড', style: 'display:inline-block;margin-top:4px;text-decoration:none' })])); });
+      l.forEach(function (p) { kids.push(pdfRow(p[2], p[1], 'pdfs')); });
       nodes.push(h('div', { class: 'card' }, kids));
     });
     return shell('পিডিএফ পোর্টাল', 'subjects', nodes);
@@ -4183,7 +4230,7 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
   }
 
   /* ---------- router ---------- */
-  var SCREENS = { home: sHome, exams: sExams, subject: sSubject, archive: sSubjects, english: sEnglish, grammar: sGrammar, bangla: sBangla, synonyms: sSynonyms, intl: sIntl, orgs: sOrgs, subjects: sSubjects, subj: sSubj, chap: sChap, pyq: sPyq, pdfs: sPdfs, ek: sEk, view: sView, routine: sRoutine, results: sResults, favorite: sFavorite, syllabus: sSyllabus, merit: sMerit, wrong: sWrong, add: sAdd, guide: sGuide, quiz: sQuiz, result: sResult };
+  var SCREENS = { home: sHome, exams: sExams, subject: sSubject, archive: sSubjects, english: sEnglish, grammar: sGrammar, bangla: sBangla, synonyms: sSynonyms, intl: sIntl, orgs: sOrgs, subjects: sSubjects, pdfview: sPdfView, subj: sSubj, chap: sChap, pyq: sPyq, pdfs: sPdfs, ek: sEk, view: sView, routine: sRoutine, results: sResults, favorite: sFavorite, syllabus: sSyllabus, merit: sMerit, wrong: sWrong, add: sAdd, guide: sGuide, quiz: sQuiz, result: sResult };
   function route() {
     var name = (location.hash || '').replace('#', '') || 'home';
     if (!allowed(AUTH)) { var ap = $('app'); ap.innerHTML = ''; ap.appendChild(gateScreen()); return; }
