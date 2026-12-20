@@ -1,5 +1,5 @@
 /* ILMI service worker: works offline after the first visit. Bump CACHE when you publish new questions. */
-var CACHE = 'ilmi-v3';
+var CACHE = 'ilmi-v9';
 var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return Promise.all(SHELL.map(function (u) { return c.add(u).catch(function () {}); })); }).then(function () { return self.skipWaiting(); }));
@@ -14,7 +14,6 @@ self.addEventListener('fetch', function (e) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin === location.origin) {
-    // network first so new questions appear quickly, cache as fallback
     e.respondWith(fetch(req).then(function (res) {
       var copy = res.clone();
       if (res.ok) { caches.open(CACHE).then(function (c) { c.put(req, copy); }).catch(function () {}); }
