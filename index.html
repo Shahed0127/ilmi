@@ -3205,12 +3205,12 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
       ['routine', 'রুটিন', 'calendar'], ['exams', 'পরীক্ষা দিন', 'check'],
       ['subjects', 'বিষয়ভিত্তিক পড়া', 'archive'], ['pdfs', 'পিডিএফ', 'clip'], ['results', 'ফলাফল', 'medal'], ['favorite', 'ফেভারিট', 'heart'],
       ['syllabus', 'সিলেবাস', 'clip'], ['merit', 'মেধা তালিকা', 'medal'],
-      ['wrong', 'ভুল ও উত্তরহীন', 'xc'], ['add', 'প্রশ্ন যোগ করুন', 'plus'],
+      ['wrong', 'ভুল ও উত্তরহীন', 'xc'], ['add', 'প্রশ্ন যোগ করুন', 'plus'], ['members', 'সদস্য ব্যবস্থাপনা', 'plus'],
       ['guide', 'ব্যবহারবিধি ও নির্দেশিকা', 'clip']
     ];
     var menu = h('div', { class: 'menu' });
     items.forEach(function (it) {
-      if (it[0] === 'add' && !isOwner()) return;
+      if ((it[0] === 'add' || it[0] === 'members') && !isOwner()) return;
       var kids = [h('span', { class: 'ico', html: ic(it[2]) }), h('span', { text: it[1] })];
       if (it[0] === 'wrong' && count(S.wrong)) kids.push(h('span', { class: 'badge num', text: bn(count(S.wrong)) }));
       if (it[0] === 'favorite' && count(S.fav)) kids.push(h('span', { class: 'badge num', text: bn(count(S.fav)) }));
@@ -3229,7 +3229,7 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
       h('div', { class: 'hero' }, [h('div', { class: 'ar', lang: 'ar', dir: 'rtl', text: 'عِلْمِي' }), h('div', { class: 'latin', text: 'ILMI' }), h('div', { class: 'ayah', lang: 'ar', dir: 'rtl', text: 'رَبِّ زِدْنِي عِلْمًا' }), h('div', { class: 'ayahbn', text: 'হে আমার রব, আমার জ্ঞান বৃদ্ধি করুন (সূরা ত্বা-হা ১১৪)' }), h('div', { class: 'tag', text: 'শিক্ষক নিবন্ধন প্রস্তুতি' }), h('div', { class: 'sub', text: 'পড়ুন, পরীক্ষা দিন, নিজেকে যাচাই করুন' })]),
       banner, menu, stats, setting, installCard(),
       h('div', { class: 'foot', text: 'Owner: Muhammad Shahidul Islam Shahed' + (isOwner() ? ' · মালিক হিসেবে ঢুকেছেন' : (whoAmI() ? ' · প্রবেশ: ' + whoAmI() : '')) }),
-      h('button', { class: 'btn', type: 'button', text: 'লগআউট', style: 'margin-top:10px', onclick: function () { AUTH = ''; route(); } })
+      h('button', { class: 'btn', type: 'button', text: 'লগআউট', style: 'margin-top:10px', onclick: function () { AUTH = ''; MEM.st = 'init'; clearInterval(MEM.timer); route(); } })
     ]);
   }
 
@@ -4264,12 +4264,162 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
     ]);
   }
 
+  /* ---------- সদস্য অনুমোদন (Firebase, REST) ---------- */
+  var FBC = { k: 'AIzaSyBof1vUq01mf6_EFvOv51DVMHukVhcNWVw', p: 'ilmi-6c43c' };
+  var FS = 'https://firestore.googleapis.com/v1/projects/' + FBC.p + '/databases/(default)/documents';
+  var TOK = { id: '', exp: 0, uid: '', ref: '' };
+  var MEM = { st: 'init', info: null, timer: 0, touched: false };
+  function jf(url, opt) { return fetch(url, opt).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, s: r.status, j: j }; }, function () { return { ok: r.ok, s: r.status, j: {} }; }); }); }
+  function jpost(url, body) { return jf(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+  function sv(v) { return typeof v === 'number' ? { integerValue: String(v) } : { stringValue: String(v) }; }
+  function toFields(o) { var f = {}; Object.keys(o).forEach(function (k) { f[k] = sv(o[k]); }); return { fields: f }; }
+  function fromDoc(d) {
+    var o = { id: (d.name || '').split('/').pop() }, f = d.fields || {};
+    Object.keys(f).forEach(function (k) { o[k] = f[k].stringValue !== undefined ? f[k].stringValue : (f[k].integerValue !== undefined ? +f[k].integerValue : ''); });
+    return o;
+  }
+  function stuTok() {
+    if (TOK.id && Date.now() < TOK.exp - 60000) return Promise.resolve(TOK.id);
+    if (!TOK.ref) { var st = lsGet('ilmi_fb', null); if (st) { TOK.ref = st.r; TOK.uid = st.u; } }
+    function signup() {
+      return jpost('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FBC.k, { returnSecureToken: true }).then(function (a) {
+        if (!a.ok) throw new Error('auth');
+        TOK.id = a.j.idToken; TOK.exp = Date.now() + (+a.j.expiresIn) * 1000; TOK.ref = a.j.refreshToken; TOK.uid = a.j.localId;
+        lsSet('ilmi_fb', { r: TOK.ref, u: TOK.uid }); return TOK.id;
+      });
+    }
+    if (!TOK.ref) return signup();
+    return jf('https://securetoken.googleapis.com/v1/token?key=' + FBC.k, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(TOK.ref) }).then(function (r) {
+      if (r.ok) {
+        TOK.id = r.j.id_token; TOK.exp = Date.now() + (+r.j.expires_in) * 1000; TOK.ref = r.j.refresh_token; TOK.uid = r.j.user_id;
+        lsSet('ilmi_fb', { r: TOK.ref, u: TOK.uid }); return TOK.id;
+      }
+      if (r.s >= 500) throw new Error('net');
+      TOK.ref = ''; return signup();
+    });
+  }
+  function memGet() {
+    return stuTok().then(function (t) { return jf(FS + '/users/' + TOK.uid, { headers: { Authorization: 'Bearer ' + t } }); }).then(function (r) {
+      if (r.s === 404) return null;
+      if (!r.ok) throw new Error('read');
+      return fromDoc(r.j);
+    });
+  }
+  function memCheck() {
+    return memGet().then(function (d) {
+      MEM.info = d;
+      MEM.st = d ? (['approved', 'pending', 'blocked'].indexOf(d.status) >= 0 ? d.status : 'pending') : 'none';
+      lsSet('ilmi_mem', { u: TOK.uid, s: MEM.st });
+    }, function () {
+      var c = lsGet('ilmi_mem', null);
+      MEM.st = (c && c.s === 'approved') ? 'approved' : 'offline';
+    }).then(function () {
+      if (MEM.st === 'approved' && !MEM.touched) {
+        MEM.touched = true;
+        stuTok().then(function (t) {
+          fetch(FS + '/users/' + TOK.uid + '?updateMask.fieldPaths=lastSeen&updateMask.fieldPaths=exams', { method: 'PATCH', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(toFields({ lastSeen: Date.now(), exams: (S.attempts || []).length })) }).catch(function () {});
+        }, function () {});
+      }
+      clearInterval(MEM.timer);
+      if (MEM.st === 'pending') MEM.timer = setInterval(function () { memCheck().then(function () { if (MEM.st !== 'pending') route(); }); }, 8000);
+      route();
+    });
+  }
+  function memScreen() {
+    var kids = [h('div', { style: 'font-size:34px;margin-bottom:4px', text: 'عِلْمِي' }), h('div', { style: 'font-weight:700;font-size:20px;margin-bottom:12px', text: 'ILMI' })];
+    var out = function () { return h('button', { class: 'btn', type: 'button', text: 'পেছনে (পাসওয়ার্ড পাতায়)', style: 'margin-top:12px', onclick: function () { AUTH = ''; MEM.st = 'init'; clearInterval(MEM.timer); route(); } }); };
+    if (MEM.st === 'init' || MEM.st === 'loading') {
+      if (MEM.st === 'init') { MEM.st = 'loading'; memCheck(); }
+      kids.push(h('div', { class: 'muted', text: 'যাচাই করা হচ্ছে…' }));
+    } else if (MEM.st === 'none') {
+      var nm = h('input', { type: 'text', maxlength: '40', placeholder: 'আপনার পূর্ণ নাম', style: 'width:100%;padding:12px;font-size:16px;border:1px solid #bbb;border-radius:10px;box-sizing:border-box;margin:6px 0' });
+      var ph = h('input', { type: 'tel', maxlength: '20', placeholder: 'মোবাইল নম্বর', style: 'width:100%;padding:12px;font-size:16px;border:1px solid #bbb;border-radius:10px;box-sizing:border-box;margin:6px 0' });
+      var msg = h('div', { style: 'color:#c0392b;min-height:20px;font-size:14px' });
+      kids.push(h('div', { class: 'muted', style: 'margin-bottom:8px', text: 'প্রথমবার ঢুকছেন। নাম ও নম্বর দিন। ILMI-র মালিক অনুমোদন দিলে প্রবেশ করতে পারবেন।' }), nm, ph, msg,
+        h('button', { class: 'btn primary', type: 'button', text: 'অনুরোধ পাঠান', onclick: function () {
+          var n = nm.value.trim(), p = ph.value.trim();
+          if (n.length < 3 || p.length < 6) { msg.textContent = 'নাম ও সঠিক মোবাইল নম্বর দিন।'; return; }
+          msg.textContent = 'পাঠানো হচ্ছে…';
+          stuTok().then(function (t) {
+            return jf(FS + '/users?documentId=' + TOK.uid, { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(toFields({ name: n, phone: p, status: 'pending', createdAt: Date.now(), lastSeen: Date.now(), exams: 0 })) });
+          }).then(function (r) {
+            if (r.ok || r.s === 409) { MEM.st = 'init'; memCheck(); } else { msg.textContent = 'পাঠানো যায়নি। নেট দেখে আবার চেষ্টা করুন।'; }
+          }, function () { msg.textContent = 'নেট সংযোগ নেই। সংযোগ দিয়ে আবার চেষ্টা করুন।'; });
+        } }));
+    } else if (MEM.st === 'pending') {
+      kids.push(h('div', { class: 'card' }, [h('div', { class: 'ctitle', text: 'অনুমোদনের অপেক্ষায়' }), h('div', { class: 'muted', text: 'আপনার অনুরোধ মালিকের কাছে পৌঁছেছে। অনুমোদন পেলে এই পাতা নিজেই খুলে যাবে। অ্যাপটি খোলা রাখুন।' })]));
+    } else if (MEM.st === 'blocked') {
+      kids.push(h('div', { class: 'card' }, [h('div', { class: 'ctitle', text: 'প্রবেশ বন্ধ' }), h('div', { class: 'muted', text: 'নিয়ম না মানায় আপনার প্রবেশ বন্ধ করা হয়েছে। মালিকের সাথে যোগাযোগ করুন।' })]));
+    } else {
+      kids.push(h('div', { class: 'card' }, [h('div', { class: 'ctitle', text: 'নেট সংযোগ নেই' }), h('div', { class: 'muted', text: 'প্রথমবার যাচাইয়ের জন্য ইন্টারনেট লাগবে।' }),
+        h('button', { class: 'btn primary', type: 'button', text: 'আবার চেষ্টা করুন', style: 'margin-top:10px', onclick: function () { MEM.st = 'init'; route(); } })]));
+    }
+    kids.push(out());
+    return h('div', { style: 'max-width:360px;margin:60px auto;padding:0 20px;text-align:center' }, kids);
+  }
+  /* মালিকের সদস্য ব্যবস্থাপনা */
+  var OWN = { tok: '', list: null };
+  function fmtAgo(ts) { if (!ts) return '—'; var m = Math.round((Date.now() - ts) / 60000); if (m < 1) return 'এখন'; if (m < 60) return bn(m) + ' মিনিট আগে'; if (m < 1440) return bn(Math.round(m / 60)) + ' ঘণ্টা আগে'; return bn(Math.round(m / 1440)) + ' দিন আগে'; }
+  function sMembers() {
+    var box = h('div');
+    function authH() { return { Authorization: 'Bearer ' + OWN.tok, 'Content-Type': 'application/json' }; }
+    function load() {
+      box.innerHTML = ''; box.appendChild(h('div', { class: 'muted', text: 'লোড হচ্ছে…' }));
+      jf(FS + '/users?pageSize=300', { headers: authH() }).then(function (r) {
+        if (!r.ok) { OWN.tok = ''; OWN.list = null; draw('তালিকা পাওয়া যায়নি। আবার লগইন করুন।'); return; }
+        OWN.list = (r.j.documents || []).map(fromDoc); draw();
+      }, function () { draw('নেট সংযোগ নেই।'); });
+    }
+    function act(u, st) {
+      var req = st === 'delete' ? fetch(FS + '/users/' + u.id, { method: 'DELETE', headers: authH() })
+        : fetch(FS + '/users/' + u.id + '?updateMask.fieldPaths=status', { method: 'PATCH', headers: authH(), body: JSON.stringify(toFields({ status: st })) });
+      req.then(function () { load(); }, function () { draw('নেট সংযোগ নেই।'); });
+    }
+    function draw(err) {
+      box.innerHTML = '';
+      if (!OWN.tok) {
+        var em = h('input', { type: 'email', placeholder: 'মালিকের ইমেইল', style: 'width:100%;padding:12px;font-size:16px;border:1px solid #bbb;border-radius:10px;box-sizing:border-box;margin:6px 0' });
+        var pw = h('input', { type: 'password', placeholder: 'মালিকের পাসওয়ার্ড', style: 'width:100%;padding:12px;font-size:16px;border:1px solid #bbb;border-radius:10px;box-sizing:border-box;margin:6px 0' });
+        var msg = h('div', { style: 'color:#c0392b;min-height:20px;font-size:14px', text: err || '' });
+        box.appendChild(h('div', { class: 'card' }, [h('div', { class: 'ctitle', text: 'মালিক লগইন' }), em, pw, msg,
+          h('button', { class: 'btn primary', type: 'button', text: 'ঢুকুন', onclick: function () {
+            msg.textContent = 'যাচাই হচ্ছে…';
+            jpost('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + FBC.k, { email: em.value.trim(), password: pw.value, returnSecureToken: true }).then(function (r) {
+              if (r.ok) { OWN.tok = r.j.idToken; load(); } else { msg.textContent = 'ইমেইল বা পাসওয়ার্ড ঠিক নয়।'; }
+            }, function () { msg.textContent = 'নেট সংযোগ নেই।'; });
+          } })]));
+        return;
+      }
+      var L = (OWN.list || []).slice(); var ord = { pending: 0, approved: 1, blocked: 2 };
+      L.sort(function (a, b) { return (ord[a.status] - ord[b.status]) || ((b.createdAt || 0) - (a.createdAt || 0)); });
+      var np = L.filter(function (u) { return u.status === 'pending'; }).length;
+      if (err) box.appendChild(h('div', { style: 'color:#c0392b', text: err }));
+      box.appendChild(h('div', { class: 'card' }, [h('div', { class: 'ctitle', text: 'মোট ' + bn(L.length) + ' জন · অপেক্ষমাণ ' + bn(np) + ' জন' }),
+        h('button', { class: 'btn', type: 'button', text: 'রিফ্রেশ', onclick: load })]));
+      if (!L.length) box.appendChild(empty('এখনো কোনো অনুরোধ আসেনি।'));
+      L.forEach(function (u) {
+        var lab = { pending: 'অপেক্ষমাণ', approved: 'অনুমোদিত', blocked: 'স্থগিত' }[u.status] || u.status;
+        var b = [];
+        if (u.status !== 'approved') b.push(h('button', { class: 'btn primary', type: 'button', text: 'অনুমোদন', onclick: function () { act(u, 'approved'); } }));
+        if (u.status !== 'blocked') b.push(h('button', { class: 'btn', type: 'button', text: 'স্থগিত করুন', onclick: function () { act(u, 'blocked'); } }));
+        b.push(h('button', { class: 'btn', type: 'button', text: 'মুছুন', onclick: function () { if (u._c) act(u, 'delete'); else { u._c = 1; this.textContent = 'নিশ্চিত? আবার চাপুন'; } } }));
+        box.appendChild(h('div', { class: 'card' }, [
+          h('div', { class: 'ctitle', text: (u.name || 'নামহীন') + ' · ' + lab }),
+          h('div', { class: 'muted', text: 'মোবাইল: ' + (u.phone || '—') + ' · পরীক্ষা: ' + bn(u.exams || 0) + ' · শেষ প্রবেশ: ' + fmtAgo(u.lastSeen) }),
+          h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px' }, b)]));
+      });
+    }
+    if (OWN.tok) load(); else draw();
+    return shell('সদস্য ব্যবস্থাপনা', 'home', [box]);
+  }
+
   /* ---------- router ---------- */
-  var SCREENS = { home: sHome, exams: sExams, subject: sSubject, archive: sSubjects, english: sEnglish, grammar: sGrammar, bangla: sBangla, synonyms: sSynonyms, intl: sIntl, orgs: sOrgs, subjects: sSubjects, pdfview: sPdfView, subj: sSubj, chap: sChap, pyq: sPyq, pdfs: sPdfs, ek: sEk, view: sView, routine: sRoutine, results: sResults, favorite: sFavorite, syllabus: sSyllabus, merit: sMerit, wrong: sWrong, add: sAdd, guide: sGuide, quiz: sQuiz, result: sResult };
+  var SCREENS = { home: sHome, exams: sExams, subject: sSubject, archive: sSubjects, english: sEnglish, grammar: sGrammar, bangla: sBangla, synonyms: sSynonyms, intl: sIntl, orgs: sOrgs, subjects: sSubjects, pdfview: sPdfView, subj: sSubj, chap: sChap, pyq: sPyq, pdfs: sPdfs, ek: sEk, view: sView, routine: sRoutine, results: sResults, favorite: sFavorite, syllabus: sSyllabus, merit: sMerit, wrong: sWrong, add: sAdd, guide: sGuide, quiz: sQuiz, result: sResult, members: sMembers };
   function route() {
     var name = (location.hash || '').replace('#', '') || 'home';
     if (!allowed(AUTH)) { var ap = $('app'); ap.innerHTML = ''; ap.appendChild(gateScreen()); return; }
-    if (name === 'add' && !isOwner()) name = 'home';
+    if (!isOwner() && MEM.st !== 'approved') { var mp = $('app'); mp.innerHTML = ''; mp.appendChild(memScreen()); return; }
+    if ((name === 'add' || name === 'members') && !isOwner()) name = 'home';
     if (name !== 'quiz') stopTimer();
     if (name === 'quiz' && (!Q || Q.final)) name = 'home';
     if (name === 'result' && (!Q || !Q.final)) name = 'home';
