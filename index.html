@@ -3205,12 +3205,14 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
       ['routine', 'রুটিন', 'calendar'], ['exams', 'পরীক্ষা দিন', 'check'],
       ['subjects', 'বিষয়ভিত্তিক পড়া', 'archive'], ['pdfs', 'পিডিএফ', 'clip'], ['results', 'ফলাফল', 'medal'], ['favorite', 'ফেভারিট', 'heart'],
       ['syllabus', 'সিলেবাস', 'clip'], ['merit', 'মেধা তালিকা', 'medal'],
-      ['wrong', 'ভুল ও উত্তরহীন', 'xc'], ['add', 'প্রশ্ন যোগ করুন', 'plus'], ['members', 'সদস্য ব্যবস্থাপনা', 'plus'],
+      ['wrong', 'ভুল ও উত্তরহীন', 'xc'], ['add', 'প্রশ্ন যোগ করুন', 'plus'], ['members', 'সদস্য ব্যবস্থাপনা', 'plus'], ['fine', 'জরিমানা দিন', 'xc'], ['course', 'কোর্স', 'clip'],
       ['guide', 'ব্যবহারবিধি ও নির্দেশিকা', 'clip']
     ];
     var menu = h('div', { class: 'menu' });
     items.forEach(function (it) {
       if ((it[0] === 'add' || it[0] === 'members') && !isOwner()) return;
+      if (it[0] === 'fine' && !hasFine()) return;
+      if (it[0] === 'course' && !COURSE.on) return;
       var kids = [h('span', { class: 'ico', html: ic(it[2]) }), h('span', { text: it[1] })];
       if (it[0] === 'wrong' && count(S.wrong)) kids.push(h('span', { class: 'badge num', text: bn(count(S.wrong)) }));
       if (it[0] === 'favorite' && count(S.fav)) kids.push(h('span', { class: 'badge num', text: bn(count(S.fav)) }));
@@ -4001,6 +4003,7 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
   function startQuiz(ex, list, mins) {
     var ls0 = liveState(ex);
     if (ls0 === 'before') return;
+    if (ls0 === 'live' && ex.live && hasFine()) { location.hash = 'fine'; if (location.hash === '#fine') route(); return; }
     stopTimer();
     var sh = S.shuffle, qs;
     if (ex.mixed) { qs = list.slice(); }
@@ -4167,6 +4170,10 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
       S.attempts = S.attempts.slice(0, 200); lsSet('pm_attempts', S.attempts);
     }
     lsSet('pm_wrong', S.wrong);
+    if (!Q.ex.practice && Q.live && !isOwner() && !passed(net, Q.pool.length)) {
+      Q.fineNote = true;
+      memAddFine(1).catch(function () { lsSet('ilmi_fineq', lsGet('ilmi_fineq', 0) + 1); if (MEM.info) MEM.info.fine = (MEM.info.fine || 0) + 1; });
+    }
     if (location.hash === '#result') route(); else location.hash = 'result';
   }
 
@@ -4229,6 +4236,7 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
     }));
     nodes.push(btns);
     nodes.push(h('button', { class: 'btn', type: 'button', text: Q.ex.practice ? 'আর্কাইভে ফিরুন' : 'পরীক্ষার তালিকায় ফিরুন', onclick: function () { location.hash = Q.ex.practice ? 'archive' : 'exams'; } }));
+    if (Q.fineNote) nodes.push(h('div', { class: 'card', style: 'border-color:#c0392b' }, [h('div', { class: 'ctitle', text: 'জরিমানা: ' + bn(PAY.fine) + ' টাকা' }), h('div', { class: 'muted', text: 'অকৃতকার্য হওয়ায় পরের লাইভ পরীক্ষার আগে জরিমানা দিতে হবে। পরীক্ষার তালিকা থেকে "জরিমানা দিন" পাতায় নিয়ম দেখুন।' })]));
     return shell('ফলাফল', Q.ex.practice ? 'archive' : 'exams', nodes);
   }
 
@@ -4269,6 +4277,22 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
   var FS = 'https://firestore.googleapis.com/v1/projects/' + FBC.p + '/databases/(default)/documents';
   var TOK = { id: '', exp: 0, uid: '', ref: '' };
   var MEM = { st: 'init', info: null, timer: 0, touched: false };
+  var PAY = { bkash: '01319416107', nagad: '01834573561', fine: 30 };
+  var COURSE = { on: false, price: 1100, title: 'কোর্স' }; /* কোর্স চালু করতে on: true */
+  function patchSelf(obj) {
+    return stuTok().then(function (t) {
+      var q = Object.keys(obj).map(function (k) { return 'updateMask.fieldPaths=' + k; }).join('&');
+      return fetch(FS + '/users/' + TOK.uid + '?' + q, { method: 'PATCH', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(toFields(obj)) });
+    });
+  }
+  function memAddFine(k) {
+    return memGet().then(function (d) {
+      if (!d) throw new Error('nodoc');
+      var n = (d.fine || 0) + k;
+      return patchSelf({ fine: n }).then(function (r) { if (!r.ok) throw new Error('w'); MEM.info = d; MEM.info.fine = n; });
+    });
+  }
+  function hasFine() { return !isOwner() && MEM.info && (MEM.info.fine || 0) > 0; }
   function jf(url, opt) { return fetch(url, opt).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, s: r.status, j: j }; }, function () { return { ok: r.ok, s: r.status, j: {} }; }); }); }
   function jpost(url, body) { return jf(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
   function sv(v) { return typeof v === 'number' ? { integerValue: String(v) } : { stringValue: String(v) }; }
@@ -4314,6 +4338,10 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
       var c = lsGet('ilmi_mem', null);
       MEM.st = (c && c.s === 'approved') ? 'approved' : 'offline';
     }).then(function () {
+      if (MEM.st === 'approved') {
+        var fq = lsGet('ilmi_fineq', 0);
+        if (fq > 0) { lsSet('ilmi_fineq', 0); memAddFine(fq).then(function () { route(); }, function () { lsSet('ilmi_fineq', lsGet('ilmi_fineq', 0) + fq); }); }
+      }
       if (MEM.st === 'approved' && !MEM.touched) {
         MEM.touched = true;
         stuTok().then(function (t) {
@@ -4357,6 +4385,56 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
     kids.push(out());
     return h('div', { style: 'max-width:360px;margin:60px auto;padding:0 20px;text-align:center' }, kids);
   }
+
+  function payBox() {
+    return h('div', { class: 'muted', style: 'line-height:1.9' }, [
+      h('div', { text: 'বিকাশ (Send Money): ' + PAY.bkash }),
+      h('div', { text: 'নগদ (Send Money): ' + PAY.nagad }),
+      h('div', { text: 'টাকা পাঠিয়ে নিচে TrxID লিখুন।' })]);
+  }
+  function sFine() {
+    var box = h('div');
+    function draw(note) {
+      box.innerHTML = '';
+      var d = MEM.info || {}, n = d.fine || 0;
+      if (n <= 0) { box.appendChild(h('div', { class: 'card' }, [h('div', { class: 'ctitle', text: 'আপনার কোনো জরিমানা বকেয়া নেই' }), h('button', { class: 'btn primary', type: 'button', text: 'পরীক্ষার তালিকায় যান', onclick: function () { location.hash = 'exams'; } })])); return; }
+      var tr = h('input', { type: 'text', placeholder: 'বিকাশ/নগদ TrxID', maxlength: '20', style: 'width:100%;padding:12px;font-size:16px;border:1px solid #bbb;border-radius:10px;box-sizing:border-box;margin:8px 0' });
+      var msg = h('div', { style: 'min-height:20px;font-size:14px;color:#c0392b', text: note || '' });
+      box.appendChild(h('div', { class: 'card' }, [
+        h('div', { class: 'ctitle', text: 'জরিমানা বকেয়া: ' + bn(n * PAY.fine) + ' টাকা (' + bn(n) + 'টি অকৃতকার্য পরীক্ষা)' }),
+        h('div', { class: 'muted', style: 'margin-bottom:8px', text: 'লাইভ পরীক্ষায় অকৃতকার্য হলে প্রতিবার ' + bn(PAY.fine) + ' টাকা জরিমানা। দেওয়ার পর মালিক যাচাই করে মুক্ত করলে পরের লাইভ পরীক্ষায় বসতে পারবেন। পড়া ও অনুশীলন আগের মতোই খোলা।' }),
+        payBox(), d.fineTrx ? h('div', { style: 'color:#0a7a3d;margin-top:8px', text: 'আপনার TrxID জমা আছে: ' + d.fineTrx + ' (যাচাইয়ের অপেক্ষায়)' }) : h('span'),
+        tr, msg,
+        h('button', { class: 'btn primary', type: 'button', text: 'TrxID জমা দিন', onclick: function () {
+          var v = tr.value.trim(); if (v.length < 6) { msg.textContent = 'সঠিক TrxID লিখুন।'; return; }
+          msg.textContent = 'পাঠানো হচ্ছে…';
+          patchSelf({ fineTrx: v }).then(function (r) { if (r.ok) { MEM.info.fineTrx = v; draw('জমা হয়েছে। যাচাইয়ের পর মুক্ত হবে।'); } else msg.textContent = 'জমা হয়নি। আবার চেষ্টা করুন।'; }, function () { msg.textContent = 'নেট সংযোগ নেই।'; });
+        } }),
+        h('button', { class: 'btn', type: 'button', text: 'অবস্থা দেখুন (রিফ্রেশ)', style: 'margin-top:8px', onclick: function () { memGet().then(function (x) { if (x) MEM.info = x; draw(); }, function () { draw('নেট সংযোগ নেই।'); }); } })]));
+    }
+    memGet().then(function (x) { if (x) MEM.info = x; draw(); }, function () { draw(); });
+    draw();
+    return shell('জরিমানা', 'home', [box]);
+  }
+  function sCourse() {
+    var d = MEM.info || {}, box = h('div');
+    function draw(note) {
+      box.innerHTML = '';
+      if (d.course === 'yes') { box.appendChild(h('div', { class: 'card' }, [h('div', { class: 'ctitle', text: COURSE.title + ': আপনার অংশগ্রহণ চালু আছে' })])); return; }
+      var tr = h('input', { type: 'text', placeholder: 'বিকাশ/নগদ TrxID', maxlength: '20', style: 'width:100%;padding:12px;font-size:16px;border:1px solid #bbb;border-radius:10px;box-sizing:border-box;margin:8px 0' });
+      var msg = h('div', { style: 'min-height:20px;font-size:14px;color:#c0392b', text: note || '' });
+      box.appendChild(h('div', { class: 'card' }, [
+        h('div', { class: 'ctitle', text: COURSE.title + ' · ফি ' + bn(COURSE.price) + ' টাকা' }), payBox(),
+        d.courseTrx ? h('div', { style: 'color:#0a7a3d;margin-top:8px', text: 'আপনার TrxID জমা আছে: ' + d.courseTrx + ' (যাচাইয়ের অপেক্ষায়)' }) : h('span'), tr, msg,
+        h('button', { class: 'btn primary', type: 'button', text: 'TrxID জমা দিন', onclick: function () {
+          var v = tr.value.trim(); if (v.length < 6) { msg.textContent = 'সঠিক TrxID লিখুন।'; return; }
+          patchSelf({ courseTrx: v }).then(function (r) { if (r.ok) { d.courseTrx = v; draw('জমা হয়েছে। যাচাইয়ের পর কোর্স খুলবে।'); } else msg.textContent = 'জমা হয়নি।'; }, function () { msg.textContent = 'নেট সংযোগ নেই।'; });
+        } })]));
+    }
+    memGet().then(function (x) { if (x) { d = x; MEM.info = x; } draw(); }, function () { draw(); });
+    draw();
+    return shell(COURSE.title, 'home', [box]);
+  }
   /* মালিকের সদস্য ব্যবস্থাপনা */
   var OWN = { tok: '', list: null };
   function fmtAgo(ts) { if (!ts) return '—'; var m = Math.round((Date.now() - ts) / 60000); if (m < 1) return 'এখন'; if (m < 60) return bn(m) + ' মিনিট আগে'; if (m < 1440) return bn(Math.round(m / 60)) + ' ঘণ্টা আগে'; return bn(Math.round(m / 1440)) + ' দিন আগে'; }
@@ -4369,6 +4447,10 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
         if (!r.ok) { OWN.tok = ''; OWN.list = null; draw('তালিকা পাওয়া যায়নি। আবার লগইন করুন।'); return; }
         OWN.list = (r.j.documents || []).map(fromDoc); draw();
       }, function () { draw('নেট সংযোগ নেই।'); });
+    }
+    function patchU(u, obj) {
+      var q = Object.keys(obj).map(function (k) { return 'updateMask.fieldPaths=' + k; }).join('&');
+      fetch(FS + '/users/' + u.id + '?' + q, { method: 'PATCH', headers: authH(), body: JSON.stringify(toFields(obj)) }).then(function () { load(); }, function () { draw('নেট সংযোগ নেই।'); });
     }
     function act(u, st) {
       var req = st === 'delete' ? fetch(FS + '/users/' + u.id, { method: 'DELETE', headers: authH() })
@@ -4391,7 +4473,7 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
         return;
       }
       var L = (OWN.list || []).slice(); var ord = { pending: 0, approved: 1, blocked: 2 };
-      L.sort(function (a, b) { return (ord[a.status] - ord[b.status]) || ((b.createdAt || 0) - (a.createdAt || 0)); });
+      L.sort(function (a, b) { return (ord[a.status] - ord[b.status]) || (((b.fine || 0) > 0) - ((a.fine || 0) > 0)) || ((b.createdAt || 0) - (a.createdAt || 0)); });
       var np = L.filter(function (u) { return u.status === 'pending'; }).length;
       if (err) box.appendChild(h('div', { style: 'color:#c0392b', text: err }));
       box.appendChild(h('div', { class: 'card' }, [h('div', { class: 'ctitle', text: 'মোট ' + bn(L.length) + ' জন · অপেক্ষমাণ ' + bn(np) + ' জন' }),
@@ -4402,10 +4484,19 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
         var b = [];
         if (u.status !== 'approved') b.push(h('button', { class: 'btn primary', type: 'button', text: 'অনুমোদন', onclick: function () { act(u, 'approved'); } }));
         if (u.status !== 'blocked') b.push(h('button', { class: 'btn', type: 'button', text: 'স্থগিত করুন', onclick: function () { act(u, 'blocked'); } }));
+        if ((u.fine || 0) > 0) {
+          b.push(h('button', { class: 'btn primary', type: 'button', text: 'জরিমানা মুক্ত (টাকা পেয়েছি)', onclick: function () { patchU(u, { fine: 0, fineTrx: '', fineNote: 'paid' }); } }));
+          b.push(h('button', { class: 'btn', type: 'button', text: 'জরিমানা ছাড় দিন', onclick: function () { patchU(u, { fine: 0, fineTrx: '', fineNote: 'waived' }); } }));
+        }
+        if (u.course === 'yes') b.push(h('button', { class: 'btn', type: 'button', text: 'কোর্স বাতিল', onclick: function () { patchU(u, { course: '', courseTrx: '' }); } }));
+        else b.push(h('button', { class: 'btn', type: 'button', text: 'কোর্স দিন' + (u.courseTrx ? ' (TrxID আছে)' : ''), onclick: function () { patchU(u, { course: 'yes' }); } }));
         b.push(h('button', { class: 'btn', type: 'button', text: 'মুছুন', onclick: function () { if (u._c) act(u, 'delete'); else { u._c = 1; this.textContent = 'নিশ্চিত? আবার চাপুন'; } } }));
         box.appendChild(h('div', { class: 'card' }, [
           h('div', { class: 'ctitle', text: (u.name || 'নামহীন') + ' · ' + lab }),
           h('div', { class: 'muted', text: 'মোবাইল: ' + (u.phone || '—') + ' · পরীক্ষা: ' + bn(u.exams || 0) + ' · শেষ প্রবেশ: ' + fmtAgo(u.lastSeen) }),
+          (u.fine || 0) > 0 ? h('div', { style: 'color:#c0392b;font-weight:600', text: 'জরিমানা বকেয়া: ' + bn((u.fine || 0) * PAY.fine) + ' টাকা' + (u.fineTrx ? ' · TrxID: ' + u.fineTrx : ' · TrxID জমা হয়নি') }) : h('span'),
+          (u.courseTrx && u.course !== 'yes') ? h('div', { style: 'color:#b36b00;font-weight:600', text: 'কোর্সের TrxID: ' + u.courseTrx + ' (' + bn(COURSE.price) + ' টাকা যাচাই করুন)' }) : h('span'),
+          u.course === 'yes' ? h('div', { style: 'color:#0a7a3d', text: 'কোর্স: চালু' }) : h('span'),
           h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px' }, b)]));
       });
     }
@@ -4414,12 +4505,13 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
   }
 
   /* ---------- router ---------- */
-  var SCREENS = { home: sHome, exams: sExams, subject: sSubject, archive: sSubjects, english: sEnglish, grammar: sGrammar, bangla: sBangla, synonyms: sSynonyms, intl: sIntl, orgs: sOrgs, subjects: sSubjects, pdfview: sPdfView, subj: sSubj, chap: sChap, pyq: sPyq, pdfs: sPdfs, ek: sEk, view: sView, routine: sRoutine, results: sResults, favorite: sFavorite, syllabus: sSyllabus, merit: sMerit, wrong: sWrong, add: sAdd, guide: sGuide, quiz: sQuiz, result: sResult, members: sMembers };
+  var SCREENS = { home: sHome, exams: sExams, subject: sSubject, archive: sSubjects, english: sEnglish, grammar: sGrammar, bangla: sBangla, synonyms: sSynonyms, intl: sIntl, orgs: sOrgs, subjects: sSubjects, pdfview: sPdfView, subj: sSubj, chap: sChap, pyq: sPyq, pdfs: sPdfs, ek: sEk, view: sView, routine: sRoutine, results: sResults, favorite: sFavorite, syllabus: sSyllabus, merit: sMerit, wrong: sWrong, add: sAdd, guide: sGuide, quiz: sQuiz, result: sResult, members: sMembers, fine: sFine, course: sCourse };
   function route() {
     var name = (location.hash || '').replace('#', '') || 'home';
     if (!allowed(AUTH)) { var ap = $('app'); ap.innerHTML = ''; ap.appendChild(gateScreen()); return; }
     if (!isOwner() && MEM.st !== 'approved') { var mp = $('app'); mp.innerHTML = ''; mp.appendChild(memScreen()); return; }
     if ((name === 'add' || name === 'members') && !isOwner()) name = 'home';
+    if (name === 'course' && !COURSE.on && !isOwner()) name = 'home';
     if (name !== 'quiz') stopTimer();
     if (name === 'quiz' && (!Q || Q.final)) name = 'home';
     if (name === 'result' && (!Q || !Q.final)) name = 'home';
