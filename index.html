@@ -179,6 +179,7 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
   .hero { padding-block: 36px; }
 }
 @media (prefers-reduced-motion: reduce) { .bar > i { transition: none; } }
+.opt.locked{cursor:default}.opt.locked:not(.sel){opacity:.55}
 </style>
 
 <div class="app" id="app"></div>
@@ -4108,7 +4109,7 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
     var total = Q.pool.length;
     function upd() { var a = Q.results.filter(function (x) { return x !== undefined; }).length; cnt.textContent = 'উত্তর: ' + bn(a) + ' / ' + bn(total); return a; }
     var nodes = [h('div', { class: 'stickbar' }, [cnt, timer]),
-      h('p', { class: 'muted', style: 'margin:0', text: (Q.live ? 'যেটা পারেন আগে করুন, না পারলে নিচে স্ক্রল করে পরেরটায় যান। উত্তর বদলাতে চাইলে অন্য অপশনে চাপুন। সঠিক-ভুল ফলাফল পরীক্ষা শেষে দেখা যাবে। প্রতি ২টি ভুল উত্তরে ১ নম্বর কাটা যাবে।' : 'যেটা পারেন আগে করুন, না পারলে নিচে স্ক্রল করে পরেরটায় যান। প্রতি ২টি ভুল উত্তরে ১ নম্বর কাটা যাবে।') })];
+      h('p', { class: 'muted', style: 'margin:0', text: (Q.live ? 'যেটা পারেন আগে করুন, না পারলে নিচে স্ক্রল করে পরেরটায় যান। একবার অপশনে চাপ পড়লে সেই উত্তর আর বদলানো যাবে না, তাই ভেবে চাপুন। সঠিক-ভুল ফলাফল পরীক্ষা শেষে দেখা যাবে। প্রতি ২টি ভুল উত্তরে ১ নম্বর কাটা যাবে।' : 'যেটা পারেন আগে করুন, না পারলে নিচে স্ক্রল করে পরেরটায় যান। প্রতি ২টি ভুল উত্তরে ১ নম্বর কাটা যাবে।') })];
     Q.pool.forEach(function (p, idx) {
       var opts = h('div', { class: 'opts' }), fb = h('div', { class: 'fb', hidden: '', role: 'status' }), ex = h('div', { class: 'muted', hidden: '' }), det = h('div');
       p.items.forEach(function (it, i) {
@@ -4116,10 +4117,11 @@ pre { margin: 0; white-space: pre-wrap; background: var(--surface2); border: 1px
         b.onclick = function () {
           if (Q.final) return;
           if (Q.live) {
+            if (Q.results[idx] !== undefined) return;
             var prev = Q.results[idx];
             if (prev === true) Q.score--;
             Q.results[idx] = it.c; Q.picks[idx] = it.t; if (it.c) Q.score++;
-            for (var q2 = 0; q2 < opts.children.length; q2++) opts.children[q2].classList.toggle('sel', q2 === i);
+            for (var q2 = 0; q2 < opts.children.length; q2++) { opts.children[q2].classList.toggle('sel', q2 === i); opts.children[q2].classList.add('locked'); }
             upd(); return;
           }
           if (Q.results[idx] !== undefined) return;
